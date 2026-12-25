@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 
 from gesture_control import recognize_gesture
+import custom_gesture as custom
 
 FOLDER = Path(__file__).resolve().parent / "assets" / "stickers"
 FILES = {"Open Palm": "wave.png", "Peace": "peace.png",
@@ -16,7 +17,8 @@ COOLDOWN = 0.7
 
 
 class Trigger:
-    def __init__(self):
+    def __init__(self, poses=()):
+        self.names = set(FILES).union(poses)
         self.pose = self.active = self.last = None
         self.since = self.end = 0.0
         self.ready = True
@@ -30,7 +32,7 @@ class Trigger:
             self.last = None
         if now >= self.end:
             self.active = None
-        if (pose in FILES and pose != self.last and stable >= HOLD
+        if (pose in self.names and pose != self.last and stable >= HOLD
                 and (self.ready or now >= self.end + COOLDOWN)):
             self.active = self.last = pose
             self.end = now + DURATION
@@ -75,7 +77,8 @@ def main():
     import mediapipe as mp
 
     images = load_stickers()
-    trigger = Trigger()
+    poses = custom.load(FILES)
+    trigger = Trigger(poses)
     size, cached_size = 160, None
     camera = cv2.VideoCapture(0)
     try:
@@ -95,7 +98,11 @@ def main():
                 frame = cv2.flip(frame, 1)
                 result = hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
                 found = result.multi_hand_landmarks or []
-                pose = recognize_gesture(found[0].landmark) if len(found) == 1 else None
+                pose = None
+                if len(found) == 1:
+                    points = found[0].landmark
+                    vector = custom.features(points, frame.shape[1] / frame.shape[0])
+                    pose = custom.match(poses, vector) or recognize_gesture(points)
                 now = time.monotonic()
                 active = trigger.update(pose, now)
                 fps = 1 / max(now - previous, 1e-6)
@@ -107,7 +114,8 @@ def main():
                     stickers = {k: prepare(v, side) for k, v in images.items()}
                     cached_size = side
                 if active:
-                    overlay(frame, stickers[active])
+                    key_pose = poses[active]["sticker"] if active in poses else active
+                    overlay(frame, stickers[key_pose])
                 label = "Gunakan satu tangan" if len(found) > 1 else (pose or "-")
                 lines = [f"FPS: {fps:.0f}   Hands: {len(found)}   Gesture: {label}",
                          f"+/- Ukuran: {side}px   Q: keluar"]
