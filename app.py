@@ -22,6 +22,7 @@ import sticker_upload as upload
 from pixel_ui import (BG, CARD, INK, MUTED, MINT, BUTTON, DARK, FONT, GOLD,
                     LILAC, PINK, logo, title, lettering, button, Inventory)
 from head_filter import HeadTracker
+from pixel_ui import apply_icon
 from virtual_camera import VirtualCamera
 
 
@@ -52,7 +53,7 @@ class Stream:
             import mediapipe as mp
             camera = cv2.VideoCapture(0)
             if not camera.isOpened():
-                raise RuntimeError("Kamera tidak tersedia. Periksa izin kamera atau tutup aplikasi lain.")
+                raise RuntimeError("Camera unavailable. Check camera permissions or close other camera apps.")
             camera.set(3, 640)
             camera.set(4, 480)
             camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -64,7 +65,7 @@ class Stream:
                 while not self.stop.is_set():
                     ok, frame = camera.read()
                     if not ok:
-                        raise RuntimeError("Koneksi kamera terputus.")
+                        raise RuntimeError("Camera disconnected.")
                     frame = cv2.flip(frame, 1)
                     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                     rgb.flags.writeable = False
@@ -84,6 +85,7 @@ class Studio:
     def __init__(self, root):
         self.root = root
         root.title("GestureCam")
+        apply_icon(root)
         root.configure(bg=BG)
         root.geometry(f"{min(1100, root.winfo_screenwidth()-32)}x{min(670, root.winfo_screenheight()-95)}")
         root.minsize(910, 600)
@@ -104,7 +106,7 @@ class Studio:
         self.stream = self.recording = self.current = self.retiring = None
         self.last = 0
         self.photo = gc.CameraControl()
-        self.mode = "Stiker"
+        self.mode = "Filter"
         self.lines = tk.BooleanVar(value=False)
         self.size = tk.IntVar(value=75)
         self.gap = tk.IntVar(value=20)
@@ -117,13 +119,13 @@ class Studio:
         head = tk.Frame(root, bg=BG)
         head.pack(fill="x", padx=22, pady=16)
         logo(head)
-        self.toggle = button(head, "Nyalakan kamera", self.camera, True)
+        self.toggle = button(head, "Start camera", self.camera, True)
         self.toggle.pack(side="right")
         self.output = None
-        self.virtual_btn = button(head, "Aktifkan virtual cam", self.toggle_output)
+        self.virtual_btn = button(head, "Start virtual cam", self.toggle_output)
         self.virtual_btn.config(state="disabled", padx=7)
         self.virtual_btn.pack(side="right", padx=(0,8))
-        self.power = label(head, "Kamera mati", 10, MUTED)
+        self.power = label(head, "Camera off", 10, MUTED)
         self.power.pack(side="right", padx=7)
         body = tk.Frame(root, bg=BG)
         body.pack(fill="both", expand=True, padx=22, pady=(0, 18))
@@ -135,13 +137,13 @@ class Studio:
         bar = tk.Frame(left, bg=BG)
         bar.pack(fill="x", pady=(0, 10))
         self.tabs = {}
-        for key in ("Stiker", "Foto"):
-            b = button(bar, "  FILTER  " if key == "Stiker" else "  FOTO  ", lambda k=key: self.change(k))
+        for key in ("Filter", "Photo"):
+            b = button(bar, "  FILTER  " if key == "Filter" else "  PHOTO  ", lambda k=key: self.change(k))
             b.pack(side="left", padx=(0, 5))
             self.tabs[key] = b
         self.stats = label(bar, "", 10, MUTED)
         self.stats.pack(side="right")
-        tk.Checkbutton(bar, text="Kerangka", variable=self.lines, bg=BG, fg=INK,
+        tk.Checkbutton(bar, text="Landmarks", variable=self.lines, bg=BG, fg=INK,
                        selectcolor=BUTTON, activebackground=BG, activeforeground=MINT,
                        font=(FONT, 10), highlightthickness=0).pack(side="right", padx=10)
         self.tools = tk.Frame(left, bg=BG)
@@ -153,20 +155,20 @@ class Studio:
                               width=1, height=1)
         self.view.pack(fill="both", expand=True)
         self.view.bind("<Configure>", lambda e: self.placeholder() if self.current is None else None)
-        title(right, "INVENTORI")
+        title(right, "INVENTORY")
         recording_bar = tk.Frame(right, bg=CARD)
         recording_bar.pack(fill="x", padx=12, pady=9)
-        button(recording_bar, "+ Rekam gestur", self.register, True).pack(side="left", expand=True, fill="x")
-        self.redo = button(recording_bar, "Rekam ulang", self.rerecord)
+        button(recording_bar, "+ New gesture", self.register, True).pack(side="left", expand=True, fill="x")
+        self.redo = button(recording_bar, "Re-record", self.rerecord)
         self.redo.config(padx=4)
         self.redo.pack(side="right", padx=(4,0))
-        self.restore = button(right, "Pulihkan bawaan", self.restore_defaults)
+        self.restore = button(right, "Restore defaults", self.restore_defaults)
         self.restore.pack(side="bottom", fill="x", padx=14, pady=(0, 10))
         self.actions = tk.Frame(right, bg=CARD)
         self.actions.pack(side="bottom", fill="x", padx=14, pady=14)
-        self.edit = button(self.actions, "Ganti stiker", self.edit_pose)
+        self.edit = button(self.actions, "Change sticker", self.edit_pose)
         self.edit.pack(side="left", fill="x", expand=True)
-        self.delete = button(self.actions, "Hapus", self.delete_pose)
+        self.delete = button(self.actions, "Delete", self.delete_pose)
         self.delete.config(fg="#ffadad")
         self.delete.pack(side="right", padx=(6, 0))
         self.detail = label(right, "", 9, MUTED)
@@ -188,7 +190,7 @@ class Studio:
         self.list.pack(fill="both", expand=True)
         scroll.config(command=self.list.yview)
         self.reload()
-        self.change("Stiker")
+        self.change("Filter")
         self.timer = root.after(20, self.tick)
 
     def reload(self, selected=None):
@@ -216,27 +218,27 @@ class Studio:
 
     def selected(self, event=None):
         name = self.chosen()
-        self.restore.config(text=f"Pulihkan bawaan ({len(self.hidden)})",
+        self.restore.config(text=f"Restore defaults ({len(self.hidden)})",
                             state="normal" if self.hidden and not self.recording else "disabled")
         self.redo.config(state="normal" if name in self.poses and not self.recording else "disabled")
         self.delete.config(state="normal" if name and not self.recording else "disabled")
-        if self.mode == "Stiker" and hasattr(self, "pin") and self.pin.winfo_exists():
+        if self.mode == "Filter" and hasattr(self, "pin") and self.pin.winfo_exists():
             self.pin.config(state="normal" if name else "disabled",
-                            text="Lepas" if self.pinned else "Sematkan")
+                            text="Unpin" if self.pinned else "Pin")
         if not name:
             self.edit.config(state="disabled")
             self.thumb.config(image="")
             self.thumb.image = None
-            self.detail.config(text="Inventori kosong")
+            self.detail.config(text="Inventory is empty")
             return
         row = self.poses.get(name)
         img = picture(self.images[self.image_key(name)], 72, 72)
         self.thumb.config(image=img)
         self.thumb.image = img
-        desc = "Bawaan" if not row else ("2 tangan" if "partner" in row else "Kustom")
+        desc = "Default" if not row else ("Two hands" if "partner" in row else "Custom")
         filename = so.FILES[self.image_key(name)] if name not in self.poses else (
             row.get("label", so.FILES[row["sticker"]]) if not row.get("png") or self.images[name] is not self.originals[row["sticker"]]
-            else "PNG hilang, memakai bawaan")
+            else "Missing PNG, using default")
         if name in self.overrides:
             filename = self.overrides[name]["label"]
         self.detail.config(text=f"{desc}  /  {filename[:30]}")
@@ -258,7 +260,7 @@ class Studio:
         cy = y + 7*unit
         c.create_rectangle(x-104,cy-19,x+104,cy+23,fill=DARK,width=0,tags="play")
         c.create_rectangle(x-104,cy-21,x+104,cy+16,fill=MINT,width=0,tags="play")
-        c.create_text(x,cy-2,text=">  MULAI KAMERA",font=(FONT,13,"bold"),
+        c.create_text(x,cy-2,text=">  START CAMERA",font=(FONT,13,"bold"),
                       fill=DARK, tags="play")
         c.tag_bind("play","<Button-1>",lambda e: self.camera() if not self.stream else None)
         c.tag_bind("play","<Enter>",lambda e:c.config(cursor="hand2"))
@@ -278,7 +280,7 @@ class Studio:
             self.preference.parent.mkdir(exist_ok=True, parents=True)
             self.preference.write_text(str(self.tolerance), encoding="utf-8")
         except OSError:
-            messagebox.showwarning("Toleransi", "Pengaturan hanya berlaku untuk sesi ini.")
+            messagebox.showwarning("Tolerance", "This setting applies to the current session only.")
 
     def change(self, mode):
         if self.recording:
@@ -294,14 +296,14 @@ class Studio:
         for w in self.tools.winfo_children() + self.levels.winfo_children():
             w.destroy()
         self.levels.pack_forget()
-        if mode == "Stiker":
+        if mode == "Filter":
             self.levels.pack(side="bottom", before=self.note, fill="x", pady=(6, 0))
-            label(self.levels, "Toleransi", 10, INK, True).pack(side="left")
+            label(self.levels, "Tolerance", 10, INK, True).pack(side="left")
             self.percent = label(self.levels, f"{self.tolerance}%", 11, MINT, True)
             self.percent.config(width=5)
             self.percent.pack(side="left", padx=(2,10))
-            label(self.levels, "Ketat", 10, MUTED).pack(side="left")
-            label(self.levels, "Longgar", 10, MUTED).pack(side="right")
+            label(self.levels, "Strict", 10, MUTED).pack(side="left")
+            label(self.levels, "Loose", 10, MUTED).pack(side="right")
             self.slider = tk.Scale(self.levels, from_=0, to=100, orient="horizontal",
                                    showvalue=False, resolution=1, bg=LILAC, troughcolor=BUTTON,
                                    activebackground=MINT, highlightthickness=0, bd=0,
@@ -309,21 +311,21 @@ class Studio:
             self.slider.set(self.tolerance)
             self.slider.config(command=self.set_tolerance)
             self.slider.pack(side="left", fill="x", expand=True, padx=9)
-            for caption, var, low, high in [("Ukuran",self.size,30,150),("Jarak",self.gap,0,50)]:
+            for caption, var, low, high in [("Size",self.size,30,150),("Gap",self.gap,0,50)]:
                 label(self.tools, caption, 10, MUTED).pack(side="left")
                 tk.Scale(self.tools, from_=low, to=high, resolution=5, orient="horizontal",
                          length=68, bg=BG, troughcolor=BUTTON, fg=MINT, activebackground=GOLD,
                          highlightthickness=0, bd=0, variable=var, sliderlength=18
                          ).pack(side="left", fill="x", expand=True, padx=8)
-            self.pin = button(self.tools, "Lepas" if self.pinned else "Sematkan", self.preview, True)
+            self.pin = button(self.tools, "Unpin" if self.pinned else "Pin", self.preview, True)
             self.pin.pack(side="right")
             self.selected()
-            self.note.config(text="Pilih filter lalu klik Sematkan, atau gunakan gestur.")
+            self.note.config(text="Use a gesture or select a filter and click Pin.")
         else:
-            for text, cmd in [("Ambil foto", self.capture), ("Simpan", self.save_photo),
-                              ("Ulang", self.reset_photo), ("Folder foto", self.folder)]:
-                button(self.tools, text, cmd, text == "Ambil foto").pack(side="left", padx=(0, 5))
-            self.note.config(text=self.photo.status(time.monotonic()) if self.stream else "Nyalakan kamera untuk mengambil foto.")
+            for text, cmd in [("Take photo", self.capture), ("Save", self.save_photo),
+                              ("Retake", self.reset_photo), ("Open folder", self.folder)]:
+                button(self.tools, text, cmd, text == "Take photo").pack(side="left", padx=(0, 5))
+            self.note.config(text=self.photo.status(time.monotonic()).replace("R: retake", "Click Retake") if self.stream else "Start the camera to take a photo.")
         if self.current is None:
             self.placeholder()
 
@@ -337,7 +339,7 @@ class Studio:
         self.pinned = not self.pinned
         self.notice = (0, "")
         self.trigger = Live(self.poses, self.tolerance)
-        self.pin.config(text="Lepas" if self.pinned else "Sematkan")
+        self.pin.config(text="Unpin" if self.pinned else "Pin")
 
     def toggle_output(self):
         if self.output is not None:
@@ -345,26 +347,26 @@ class Studio:
         elif self.stream and self.current is not None and not self.recording:
             h, w = self.current.shape[:2]
             self.output = VirtualCamera(w, h)
-            self.virtual_btn.config(text="Batal virtual cam", bg=GOLD, fg=DARK)
+            self.virtual_btn.config(text="Cancel virtual cam", bg=GOLD, fg=DARK)
 
     def stop_output(self):
         if self.output is not None:
             self.output.close()
             self.output = None
         if self.current is not None:
-            self.power.config(text="Kamera aktif", fg=MINT)
-        self.virtual_btn.config(text="Aktifkan virtual cam", bg=BUTTON, fg=INK,
+            self.power.config(text="Camera on", fg=MINT)
+        self.virtual_btn.config(text="Start virtual cam", bg=BUTTON, fg=INK,
                                 state="normal" if self.current is not None and not self.recording else "disabled")
 
     def camera(self):
         if self.stream:
             self.stop()
         elif self.retiring and self.retiring.thread.is_alive():
-            self.power.config(text="Tunggu kamera ditutup")
+            self.power.config(text="Closing camera...")
         else:
             self.stream = Stream()
-            self.power.config(text="Menghubungkan...")
-            self.toggle.config(text="Matikan kamera", bg=BUTTON, fg=INK)
+            self.power.config(text="Connecting...")
+            self.toggle.config(text="Stop camera", bg=BUTTON, fg=INK)
 
     def stop(self):
         if self.stream:
@@ -379,15 +381,15 @@ class Studio:
         if self.retiring:
             self.retiring.latest = None
         self.view.image = None
-        self.power.config(text="Kamera mati", fg=MUTED)
-        self.toggle.config(text="Nyalakan kamera", bg=MINT, fg=DARK)
+        self.power.config(text="Camera off", fg=MUTED)
+        self.toggle.config(text="Start camera", bg=MINT, fg=DARK)
         self.stats.config(text="")
         self.cancel()
         self.placeholder()
 
     def close(self):
         if self.photo.photo is not None and not messagebox.askyesno(
-                "Tutup GestureCam", "Keluar tanpa menyimpan foto?"):
+                "Close GestureCam", "Exit without saving your photo?"):
             return
         self.stop_output()
         if self.stream:
@@ -401,7 +403,7 @@ class Studio:
 
     def capture(self):
         if self.current is None:
-            self.note.config(text="Nyalakan kamera untuk mengambil foto.")
+            self.note.config(text="Start the camera to take a photo.")
         elif self.photo.photo is None:
             self.photo.deadline = None
             self.photo.capture(self.current, time.monotonic())
@@ -421,7 +423,8 @@ class Studio:
 
     def choose(self, fallback, basic=False):
         dialog = tk.Toplevel(self.root)
-        dialog.title("Pilih stiker")
+        apply_icon(dialog)
+        dialog.title("Choose a sticker")
         dialog.configure(bg=CARD)
         dialog.transient(self.root)
         dialog.resizable(False, False)
@@ -432,7 +435,7 @@ class Studio:
             dialog.destroy()
 
         def browse():
-            path = filedialog.askopenfilename(parent=dialog, title="Pilih gambar",
+            path = filedialog.askopenfilename(parent=dialog, title="Choose an image",
                                               filetypes=upload.FORMATS)
             if not path:
                 return
@@ -440,7 +443,7 @@ class Studio:
                 image = upload.read_png(Path(path))
                 ok, encoded = cv2.imencode(".png", image)
                 if not ok:
-                    raise ValueError("Gagal mengubah format gambar.")
+                    raise ValueError("Could not convert the image.")
                 name = hashlib.sha256(encoded).hexdigest() + ".png"
                 folder = cg.DATABASE.parent / "stickers"
                 folder.mkdir(parents=True, exist_ok=True)
@@ -450,18 +453,18 @@ class Studio:
                 result.update(png=name, label=Path(path).name)
                 pick(fallback)
             except (OSError, ValueError, cv2.error) as exc:
-                messagebox.showerror("Impor gagal", str(exc), parent=dialog)
+                messagebox.showerror("Import failed", str(exc), parent=dialog)
 
-        label(dialog, "Pilih stiker untuk gestur", 14, INK, True).pack(pady=16)
+        label(dialog, "Choose a sticker for this gesture", 14, INK, True).pack(pady=16)
         row = tk.Frame(dialog, bg=CARD)
         row.pack(padx=12)
         if basic:
-            button(row, "Kembalikan gambar asli", lambda: pick(fallback)).pack()
+            button(row, "Restore original image", lambda: pick(fallback)).pack()
         for key in ([] if basic else so.FILES):
             b = button(row, "", lambda k=key: pick(k))
             b.config(image=self.icons[key])
             b.pack(side="left", padx=4)
-        button(dialog, "Pilih gambar dari komputer", browse, True).pack(fill="x", padx=16, pady=16)
+        button(dialog, "Browse for an image", browse, True).pack(fill="x", padx=16, pady=16)
         dialog.grab_set()
         dialog.wait_window()
         return result
@@ -470,7 +473,7 @@ class Studio:
         try:
             cg.save(data)
         except OSError as exc:
-            messagebox.showerror("Tidak bisa menyimpan", str(exc))
+            messagebox.showerror("Could not save", str(exc))
             return False
         self.poses = data
         self.reload(selected)
@@ -502,7 +505,7 @@ class Studio:
                 temp.write_text(json.dumps(data), encoding="utf-8")
                 temp.replace(self.overrides_path)
             except OSError as exc:
-                messagebox.showerror("Gagal menyimpan", str(exc))
+                messagebox.showerror("Save failed", str(exc))
                 return
             self.overrides = data
             self.reload(name)
@@ -515,7 +518,7 @@ class Studio:
             temp.write_text("\n".join(sorted(hidden)), encoding="utf-8")
             temp.replace(self.hidden_path)
         except OSError as exc:
-            messagebox.showerror("Tidak bisa menyimpan", str(exc))
+            messagebox.showerror("Could not save", str(exc))
             return
         self.pinned = False
         self.hidden = hidden
@@ -523,7 +526,7 @@ class Studio:
 
     def restore_defaults(self):
         if self.hidden and not self.recording and messagebox.askyesno(
-                "Pulihkan bawaan", "Aktifkan kembali semua filter bawaan yang dihapus?"):
+                "Restore defaults", "Restore all removed default filters?"):
             self.set_hidden(set())
 
     def delete_pose(self):
@@ -531,24 +534,24 @@ class Studio:
         if self.recording or not name:
             return
         if name in so.FILES:
-            if messagebox.askyesno("Hapus filter bawaan",
-                    f"Hapus {name} dari inventori dan matikan pemicu filternya?\n"
-                    "Kamu bisa mengaktifkannya lagi melalui Pulihkan bawaan."):
+            if messagebox.askyesno("Remove default filter",
+                    f"Delete {name} from your inventory and disable its gesture?\n"
+                    "To bring it back, click Restore defaults."):
                 self.set_hidden(self.hidden | {name})
-        elif name in self.poses and messagebox.askyesno("Konfirmasi", f"Hapus gestur {name}?"):
+        elif name in self.poses and messagebox.askyesno("Confirm", f"Delete gesture {name}?"):
             self.pinned = False
             self.commit({k: v for k, v in self.poses.items() if k != name})
 
     def register(self):
         if self.recording:
             return
-        name = simpledialog.askstring("Gestur baru", "Nama gestur (maksimal 24 karakter)", parent=self.root)
+        name = simpledialog.askstring("New gesture", "Gesture name (up to 24 characters)", parent=self.root)
         if name is None:
             return
         name = name.strip()
         if (not re.fullmatch(r"[A-Za-z0-9 _-]{1,24}", name)
                 or name.lower() in {k.lower() for k in [*so.FILES, *self.poses]}):
-            messagebox.showwarning("Nama tidak valid", "Pakai nama unik: huruf, angka, spasi, - atau _.")
+            messagebox.showwarning("Invalid name", "Use a unique name with letters, numbers, spaces, - or _.")
             return
         choice = self.choose("Open Palm")
         if not choice:
@@ -565,7 +568,7 @@ class Studio:
 
     def begin(self, name, choice):
         if self.output is not None:
-            if not messagebox.askokcancel("Rekam gestur", "Kamera virtual akan dimatikan selama perekaman. Aktifkan lagi secara manual setelah selesai."):
+            if not messagebox.askokcancel("New gesture", "Recording stops the virtual camera. Start it again when you finish."):
                 return
             self.stop_output()
         self.virtual_btn.config(state="disabled")
@@ -575,7 +578,7 @@ class Studio:
         if not self.stream:
             return
         self.pinned = False
-        self.change("Stiker")
+        self.change("Filter")
         self.notice = (0, "")
         self.levels.pack_forget()
         self.recording = (name, choice)
@@ -584,9 +587,9 @@ class Studio:
         self.selected()
         for w in self.tools.winfo_children():
             w.destroy()
-        label(self.tools, "Rekam  /  " + name, 11, INK, True).pack(side="left")
-        button(self.tools, "Batal", self.cancel).pack(side="right")
-        self.note.config(text="Tunjukkan satu atau dua tangan.")
+        label(self.tools, "Recording  /  " + name, 11, INK, True).pack(side="left")
+        button(self.tools, "Cancel", self.cancel).pack(side="right")
+        self.note.config(text="Show one or both hands.")
 
     def cancel(self):
         self.recording = None
@@ -598,12 +601,12 @@ class Studio:
             self.samples.clear()
             self.coords.clear()
             self.start = None
-            return "Pastikan wajah terlihat saat merekam pose."
+            return "Keep your face in view while recording."
         if not vectors or any(v is None for v in vectors):
             if now - getattr(self, "last_good", -1) > 0.35:
                 self.start = None
                 self.samples.clear()
-            return "Tunjukkan satu atau dua tangan dengan jelas."
+            return "Keep one or both hands in view."
         self.last_good = now
         if self.start is None or len(vectors) != self.hand_count:
             self.coords.clear()
@@ -611,19 +614,19 @@ class Studio:
             self.start = now
             self.samples.clear()
         if now - self.start < 0.65:
-            return f"{len(vectors)} tangan  /  Siapkan pose..."
+            return f"Hands: {len(vectors)}  /  Get ready..."
         moved = self.coords and np.linalg.norm(positions-self.coords[0], axis=1).max() > 0.36
         if moved or self.samples and any(cg.distance(a,b)[0] > 0.29
                                 for a,b in zip(self.samples[0], vectors)):
             self.samples.clear()
             self.start = None
-            return "Pose berubah. Tahan tangan agar stabil."
+            return "Pose changed. Hold your hands steady."
         if not self.samples or now - self.sample_time >= 0.033:
             self.coords.append(positions)
             self.samples.append(vectors)
             self.sample_time = now
         if len(self.samples) < cg.COUNT:
-            return f"{len(vectors)} tangan  /  {len(self.samples)} dari {cg.COUNT} sampel"
+            return f"Hands: {len(vectors)}  /  {len(self.samples)} of {cg.COUNT} samples"
         name, choice = self.recording
         self.cancel()
         center = np.median(self.samples, axis=0)
@@ -636,12 +639,12 @@ class Studio:
                 continue
             if all(np.median(cg.distance(row[k], v)) < cg.LIMIT
                    for k,v in zip(("samples", "partner"), center)):
-                return f"Terlalu mirip {other}. Coba pose lain."
+                return f"Too similar to {other}. Try a different pose."
         for i, key in enumerate(("samples","partner")[:self.hand_count]):
             choice[key] = np.round([sample[i] for sample in self.samples], 5).tolist()
         if self.commit({**self.poses, name: choice}, name):
-            return f"{name} tersimpan."
-        return "Gestur gagal disimpan."
+            return f"{name} saved."
+        return "Could not save gesture."
 
     def render(self, now, raw, found, face=None):
         self.current = raw
@@ -655,7 +658,7 @@ class Studio:
             note = self.collect(vectors, now, positions)
             if not self.recording:
                 self.notice = (now + 3, note)
-        elif self.mode == "Foto":
+        elif self.mode == "Photo":
             # Only one camera command per frame. Cancellation takes priority.
             commands = [gc.recognize_gesture(hand.landmark) for hand in found]
             order = ("Fist",) if self.photo.deadline else (
@@ -668,36 +671,36 @@ class Studio:
         else:
             pose = (self.chosen() if self.pinned else
                     self.trigger.update(found, vectors, now, self.hidden, positions))
-            note = "Tunjukkan satu pose dengan satu atau dua tangan."
+            note = "Show a pose with one or both hands."
             if not self.list.names:
-                note = "Rekam gestur atau pulihkan filter bawaan."
+                note = "Record a gesture or restore the default filters."
             elif face is None:
-                note = "Hadapkan wajah ke kamera."
+                note = "Face the camera."
             elif pose:
                 warning = self.trigger.crown.paint(frame, self.images[self.image_key(pose)],
                                                    face, self.size.get(), self.gap.get())
-                note = warning or (("Disematkan  /  " if self.pinned else "") + pose)
+                note = warning or (("Pinned  /  " if self.pinned else "") + pose)
             elif len(found)==2:
-                note = "Belum cocok. Rekam kedua tangan sebagai satu pose."
+                note = "No match. Record both hands as one pose."
             until, message = getattr(self, "notice", (0, ""))
             if now < until and not pose:
                 note = message
         if self.output is not None:
             # Photo thumbnails stay local. Filters are already composited here.
-            self.output.submit(raw if self.mode == "Foto" else frame)
+            self.output.submit(raw if self.mode == "Photo" else frame)
         self.virtual_btn.config(state="disabled" if self.recording else "normal")
         if self.lines.get() and found:
             import mediapipe as mp
             for hand in found:
                 mp.solutions.drawing_utils.draw_landmarks(frame, hand, mp.solutions.hands.HAND_CONNECTIONS)
-        self.note.config(text=note)
+        self.note.config(text=note.replace("R: retake", "Click Retake"))
         fps = round(1 / max(0.001, now-self.last)) if self.last else 0
         self.last = now
-        self.stats.config(text=f"{len(found)} tangan   /   {fps} FPS")
+        self.stats.config(text=f"Hands: {len(found)}   /   {fps} FPS")
         if self.output is not None and self.output.ready:
             self.power.config(text="OBS LIVE", fg=GOLD)
         else:
-            self.power.config(text="Kamera aktif", fg=MINT)
+            self.power.config(text="Camera on", fg=MINT)
         c = self.view
         cw, ch = c.winfo_width(), c.winfo_height()
         c.config(cursor="")
@@ -714,9 +717,9 @@ class Studio:
                 if self.output.error:
                     error = self.output.error
                     self.stop_output()
-                    messagebox.showerror("Kamera virtual", error)
+                    messagebox.showerror("Virtual camera", error)
                 elif self.output.ready:
-                    self.virtual_btn.config(text="Matikan virtual cam", bg=PINK, fg=DARK)
+                    self.virtual_btn.config(text="Stop virtual cam", bg=PINK, fg=DARK)
             if self.stream and self.stream.error:
                 raise RuntimeError(self.stream.error)
             if self.stream and self.root.grab_current() is None:
@@ -730,11 +733,14 @@ class Studio:
 
 
 if __name__ == "__main__":
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GestureCam.Desktop")
     window = tk.Tk()
     try:
         Studio(window)
     except Exception as error:
-        messagebox.showerror("Gagal membuka GestureCam", str(error))
+        messagebox.showerror("Could not open GestureCam", str(error))
         window.destroy()
     else:
         window.mainloop()

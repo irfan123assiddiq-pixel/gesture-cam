@@ -26,7 +26,7 @@ camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 previous_time = time.time()
 
 if not camera.isOpened():
-    print("Kamera tidak ditemukan!")
+    print("No camera found.")
     exit()
 
 while True:

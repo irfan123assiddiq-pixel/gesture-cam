@@ -43,13 +43,13 @@ class Crown:
 
     def paint(self, frame, image, face, percent, gap):
         if face is None:
-            return "Hadapkan wajah ke kamera."
+            return "Face the camera."
         cx, top, width = face
         h, w = frame.shape[:2]
         # The detector outlines the face, not the top of the hair.
         bottom = min(h, round(max(top - width * gap / 100, min(top, width * 0.4))))
         if bottom < 22:
-            return "Mundur sedikit agar ada ruang di atas kepala."
+            return "Step back to leave room above your head."
         if self.source is not image:
             self.source = image
             self.pixels = image.astype(np.float32)

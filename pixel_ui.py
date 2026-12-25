@@ -1,5 +1,9 @@
 """Pixel lettering and inventory widgets for GestureCam."""
 import tkinter as tk
+from pathlib import Path
+from PIL import Image, ImageTk
+
+BRAND = Path(__file__).resolve().parent / "branding"
 
 BG, CARD, INK, MUTED = "#14112b", "#241d44", "#fff5e3", "#c5b9e7"
 MINT, BUTTON, DARK = "#71f5c3", "#453675", "#100c23"
@@ -35,17 +39,23 @@ def lettering(c, text, x, y, s, color=INK, shadow=True):
                         c.create_rectangle(a, b, a+s, b+s, fill=fill, width=0)
 
 
+def apply_icon(window):
+    if window.tk.call("tk", "windowingsystem") == "win32":
+        window.iconbitmap(default=str(BRAND / "gesturecam.ico"))
+        window.iconbitmap(str(BRAND / "gesturecam.ico"))
+    else:
+        with Image.open(BRAND / "gesturecam.png") as image:
+            window.app_icon = ImageTk.PhotoImage(image.resize((64,64)), master=window)
+        window.iconphoto(True, window.app_icon)
+
+
 def logo(parent):
-    c = tk.Canvas(parent, width=326, height=44, bg=BG, highlightthickness=0)
+    c = tk.Canvas(parent, width=310, height=50, bg=BG, highlightthickness=0)
     c.pack(side="left")
-    for j, line in enumerate(["000011110000","011111111110","122222222221","123331111121",
-                              "122214444411","122141551141","122141511141","122141111141",
-                              "122214444411","011111111110"]):
-        for i, pixel in enumerate(line):
-            if pixel != "0":
-                c.create_rectangle(i*4, 2+j*4, i*4+4, 6+j*4, width=0,
-                                   fill=[BG,LILAC,BUTTON,PINK,DARK,MINT][int(pixel)])
-    lettering(c, "GESTURECAM", 62, 6, 4, [INK]*7+[MINT]*3)
+    with Image.open(BRAND / "gesturecam.png") as image:
+        c.mark = ImageTk.PhotoImage(image.resize((50,50), Image.Resampling.LANCZOS), master=c)
+    c.create_image(25,25,image=c.mark)
+    lettering(c, "GESTURECAM", 62, 9, 4, [INK]*7+[MINT]*3)
 
 
 def title(parent, text):

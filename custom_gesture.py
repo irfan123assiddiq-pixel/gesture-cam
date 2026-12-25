@@ -1,4 +1,4 @@
-"""Daftarkan pose statis satu tangan. Data tetap di profil pengguna."""
+"""Record static hand poses in the local user profile."""
 import json
 import os
 from pathlib import Path
@@ -64,7 +64,7 @@ def load(builtins):
                 raise ValueError
         return data
     except (ValueError, TypeError, KeyError) as error:
-        raise ValueError(f"Data pose tidak valid. Periksa {DATABASE}") from error
+        raise ValueError(f"Invalid gesture data. Check {DATABASE}") from error
 
 
 def save(data):
@@ -85,7 +85,7 @@ def record():
     api = mp.solutions.hands
     try:
         if not camera.isOpened():
-            print("Kamera tidak tersedia. Tutup aplikasi kamera lain.")
+            print("Camera unavailable. Close other camera apps.")
             return None
         camera.set(3, 640)
         camera.set(4, 480)
@@ -95,7 +95,7 @@ def record():
             while len(samples) < COUNT:
                 ok, frame = camera.read()
                 if not ok:
-                    print("Gagal membaca kamera.")
+                    print("Could not read from the camera.")
                     return None
                 frame = cv2.flip(frame, 1)
                 found = hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)).multi_hand_landmarks or []
@@ -108,25 +108,25 @@ def record():
                 if vector is None:
                     start = None
                     samples.clear()
-                    label = "Tunjukkan satu tangan lebih dekat"
+                    label = "Move one hand closer"
                 else:
                     if start is None:
                         start = now
-                    label = f"Siapkan pose: {max(0, 2 - (now-start)):.1f} s"
+                    label = f"Get ready: {max(0, 2 - (now-start)):.1f} s"
                     if now - start >= 2:
                         if samples and distance(samples[0], vector)[0] > LIMIT:
                             samples.clear()
                             start = now
-                            label = "Pose berubah. Ulangi..."
+                            label = "Pose changed. Try again..."
                         else:
                             if not samples or now - last >= 0.055:
                                 samples.append(vector)
                                 last = now
-                            label = f"Tahan pose: {len(samples)}/{COUNT}"
+                            label = f"Hold your pose: {len(samples)}/{COUNT}"
                 for color, thickness in [((0, 0, 0), 4), ((255, 255, 255), 1)]:
-                    cv2.putText(frame, label + " | Q: batal", (12, 32),
+                    cv2.putText(frame, label + " | Q: cancel", (12, 32),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.62, color, thickness)
-                cv2.imshow("Rekam pose", frame)
+                cv2.imshow("Record pose", frame)
                 if cv2.waitKey(1) & 255 in (27, ord("q"), ord("Q")):
                     return None
             return np.round(samples, 5).tolist()
@@ -140,8 +140,8 @@ def main():
     folder = DATABASE.parent / "stickers"
     poses = load(FILES)
     while True:
-        print("\n1 Rekam pose   2 Daftar pose   3 Hapus pose   4 Kamera stiker   5 Ganti stiker   Q Keluar")
-        action = input("Pilih: ").strip().lower()
+        print("\n1 Record pose   2 List poses   3 Delete pose   4 Sticker camera   5 Change sticker   Q Quit")
+        action = input("Choose: ").strip().lower()
         if action == "q":
             return
         if action == "4":
@@ -149,14 +149,14 @@ def main():
             return
         if action in ("2", "3", "5"):
             if not poses:
-                print("Belum ada pose kustom.")
+                print("No saved poses yet.")
                 continue
             for name, row in poses.items():
                 print(name, "->", row.get("label", FILES[row["sticker"]]))
             if action == "5":
-                name = input("Nama pose yang ingin diganti stikernya: ").strip()
+                name = input("Pose name to update: ").strip()
                 if name not in poses:
-                    print("Nama pose tidak ditemukan.")
+                    print("Pose not found.")
                     continue
                 row = poses[name]
                 selected = sticker_upload.choose(FILES, folder, row["sticker"])
@@ -165,18 +165,18 @@ def main():
                         selected["partner"] = row["partner"]
                     poses[name] = dict(selected, samples=row["samples"])
                     save(poses)
-                    print("Stiker diperbarui untuk", name)
+                    print("Sticker updated for", name)
             if action == "3":
-                name = input("Nama persis pose yang akan dihapus: ").strip()
-                if name in poses and input(f"Hapus {name}? [y/N] ").lower() == "y":
+                name = input("Exact name of the pose to delete: ").strip()
+                if name in poses and input(f"Delete {name}? [y/N] ").lower() == "y":
                     del poses[name]
                     save(poses)
-                    print("Pose dihapus.")
+                    print("Pose deleted.")
         elif action == "1":
-            name = input("Nama pose: ").strip()
+            name = input("Pose name: ").strip()
             if (not re.fullmatch(r"[A-Za-z0-9 _-]{1,24}", name)
                     or name.lower() in {n.lower() for n in [*poses, *FILES]}):
-                print("Gunakan nama unik 1-24 huruf, angka, spasi, - atau _.")
+                print("Use a unique name with 1-24 letters, numbers, spaces, - or _.")
                 continue
             selected = sticker_upload.choose(FILES, folder)
             if not selected:
@@ -186,11 +186,11 @@ def main():
                 continue
             center = np.median(samples, axis=0)
             if any(np.median(distance(row["samples"], center)) < LIMIT for row in poses.values()):
-                print("Terlalu mirip pose terdaftar. Pilih pose lain.")
+                print("Too close to a saved pose. Try another.")
                 continue
             poses[name] = dict(selected, samples=samples)
             save(poses)
-            print(f"{name} tersimpan di {DATABASE}")
+            print(f"{name} saved to {DATABASE}")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""GestureCam. Jalankan dengan Python 3.11, mediapipe 0.10.21 dan OpenCV."""
+"""Run GestureCam with Python 3.11, MediaPipe 0.10.21 and OpenCV."""
 import math
 import time
 from datetime import datetime
@@ -46,7 +46,7 @@ class CameraControl:
                 self.fired = True
                 if self.deadline is not None:
                     self.deadline = None
-                    self.notify("Timer dibatalkan", now)
+                    self.notify("Timer canceled", now)
             elif now >= self.ready_at and self.deadline is None:
                 self.fired = True
                 if self.photo is None:
@@ -71,28 +71,28 @@ class CameraControl:
 
     def save(self, now):
         import cv2
-        path = PHOTO_DIR / datetime.now().strftime("foto_%Y%m%d_%H%M%S_%f.jpg")
+        path = PHOTO_DIR / datetime.now().strftime("photo_%Y%m%d_%H%M%S_%f.jpg")
         try:
             PHOTO_DIR.mkdir(exist_ok=True)
             if not cv2.imwrite(str(path), self.photo):
-                raise OSError("Gagal menulis foto")
+                raise OSError("Could not write photo")
         except (OSError, cv2.error) as exc:
             print(exc)
-            self.notify("Gagal menyimpan. Coba lagi.", now)
+            self.notify("Could not save. Try again.", now)
             return
         self.photo = None
         self.ready_at = now + 1
-        self.notify("Foto tersimpan", now)
-        print("Foto tersimpan di", path)
+        self.notify("Photo saved", now)
+        print("Photo saved to", path)
 
     def status(self, now):
         if self.deadline is not None:
-            return f"Foto dalam {math.ceil(self.deadline - now)} s | Fist: batal"
+            return f"Photo in {math.ceil(self.deadline - now)} s | Fist: cancel"
         if now < self.message_until:
             return self.message
         if self.photo is not None:
-            return "Thumbs Up: simpan | R: ulang"
-        return "Open Palm: foto | Peace: timer 3 s"
+            return "Thumbs Up: save | R: retake"
+        return "Open Palm: capture | Peace: timer 3 s"
 
 
 def main():
@@ -103,7 +103,7 @@ def main():
     camera = cv2.VideoCapture(0)
     try:
         if not camera.isOpened():
-            print("Kamera tidak ditemukan!")
+            print("No camera found.")
             return
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -116,7 +116,7 @@ def main():
             while True:
                 success, frame = camera.read()
                 if not success:
-                    print("Gagal membaca kamera.")
+                    print("Could not read from the camera.")
                     break
                 frame = cv2.flip(frame, 1)
                 results = hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
@@ -129,7 +129,7 @@ def main():
                 now = time.monotonic()
                 fps = 1 / max(now - previous, 1e-6)
                 previous = now
-                # Ambil foto sebelum landmark dan teks digambar.
+                # Take photo sebelum landmark dan teks digambar.
                 control.update(pose, now, frame)
                 for hand in detected:
                     draw.draw_landmarks(frame, hand, mp_hands.HAND_CONNECTIONS,
@@ -139,8 +139,8 @@ def main():
                 if control.photo is not None:
                     w, h = width // 3, height // 3
                     frame[-h:, -w:] = cv2.resize(control.photo, (w, h))
-                label = pose or ("Gunakan satu tangan" if len(poses) > 1 else "-")
-                lines = [f"FPS: {int(fps)}   Hands: {len(poses)}   Q: keluar",
+                label = pose or ("Show one hand" if len(poses) > 1 else "-")
+                lines = [f"FPS: {int(fps)}   Hands: {len(poses)}   Q: quit",
                          f"Gesture: {label}", control.status(now)]
                 for i, line in enumerate(lines):
                     pos = (12, 28 + i * 29)
@@ -154,7 +154,7 @@ def main():
                 if key == ord("r") and control.photo is not None:
                     control.photo = None
                     control.ready_at = now + 1
-                    control.notify("Foto dibuang", now)
+                    control.notify("Photo discarded", now)
     finally:
         camera.release()
         cv2.destroyAllWindows()

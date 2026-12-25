@@ -1,19 +1,18 @@
-GestureCam untuk Windows 64-bit
+GESTURECAM | QUICK START
 
-1. Ekstrak semua isi ZIP ke folder yang bisa ditulis, misalnya Documents.
-2. Pasang Python 3.11 64-bit dengan Tcl/Tk dan Python Launcher jika belum ada.
+1. Extract all files into a writable folder on your Windows PC.
+2. Install 64-bit Python 3.11 with Tcl/Tk and the Python Launcher.
    https://www.python.org/downloads/windows/
-3. Klik dua kali GestureCam.bat. Internet diperlukan untuk mengunduh dependensi
-   pada penggunaan pertama. Biarkan jendela terminal terbuka selama pemakaian.
-4. Klik Nyalakan kamera. Pilih stiker dan klik Sematkan, atau tunjukkan gestur.
-5. Untuk pintasan, klik kanan GestureCam.bat, pilih Show more options jika ada,
-   lalu Send to > Desktop (create shortcut). Jangan pindahkan file .bat sendiri.
+3. Double-click GestureCam.bat. The first run needs an internet connection.
+   Keep the terminal open while the app is running.
+4. Click Start camera, choose Filter and show an open palm.
+   To keep a sticker on screen, select it in Inventory and click Pin.
+5. For video calls, install OBS Studio and close it. In GestureCam click
+   Start virtual cam. Select OBS Virtual Camera in your meeting app.
 
-Opsional untuk Discord, Meet, dan Zoom
-Pasang OBS Studio dari https://obsproject.com/download lalu tutup OBS.
-Klik Aktifkan virtual cam di GestureCam. Pilih OBS Virtual Camera di aplikasi rapat.
-Kerangka tangan hanya terlihat di GestureCam. Matikan virtual cam setelah selesai.
+To create a desktop shortcut, right-click GestureCam.bat and choose
+Show more options > Send to > Desktop (create shortcut).
+For the pixel camera icon, open the shortcut's Properties, select
+Change Icon, then browse to branding\gesturecam.ico in the app folder.
 
-Data gestur dan pilihan aplikasi tersimpan di folder .gesture_cam milik pengguna
-Windows. Foto yang disimpan berada di folder photos di dalam folder aplikasi.
-Bagikan ZIP asli agar data pribadi dan lingkungan .venv tidak ikut terkirim.
+See README.md for gesture recording, photo controls and troubleshooting.

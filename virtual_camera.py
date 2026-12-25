@@ -36,7 +36,7 @@ class VirtualCamera:
             import pyvirtualcam as vc
             from pyvirtualcam.camera import BACKENDS
             if "obs" not in BACKENDS:
-                raise RuntimeError("Backend OBS tidak didukung pada sistem ini.")
+                raise RuntimeError("This system does not support the OBS backend.")
             blank = np.zeros((self.height, self.width, 3), dtype=np.uint8)
             with vc.Camera(width=self.width, height=self.height, fps=self.fps,
                            fmt=vc.PixelFormat.BGR, backend="obs") as camera:
@@ -52,10 +52,10 @@ class VirtualCamera:
                     self._stop.wait(max(0, deadline - time.monotonic()))
                 camera.send(blank)
         except ImportError as exc:
-            self.error = ("Modul kamera virtual belum tersedia. Jalankan di .venv:\n"
+            self.error = ("Virtual camera support is missing. Run this in your .venv:\n"
                           "python -m pip install -r requirements.txt\n\n" + str(exc))
         except Exception as exc:
-            self.error = ("OBS Virtual Camera tidak tersedia. Pastikan OBS Studio sudah "
-                          "terpasang dan Virtual Camera di OBS tidak aktif.\n\n" + str(exc))
+            self.error = ("OBS Virtual Camera is unavailable. Install OBS Studio "
+                          "and stop the virtual camera in OBS before trying again.\n\n" + str(exc))
         finally:
             self.ready = False

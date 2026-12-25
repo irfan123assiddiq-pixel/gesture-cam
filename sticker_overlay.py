@@ -1,4 +1,4 @@
-"""Mode stiker GestureCam. Jalankan dengan python sticker_overlay.py."""
+"""GestureCam sticker mode. Run python sticker_overlay.py."""
 import time
 from pathlib import Path
 
@@ -46,10 +46,10 @@ def load_stickers():
     for pose, filename in FILES.items():
         path = FOLDER / filename
         if not path.is_file():
-            raise FileNotFoundError(f"Stiker tidak ditemukan: {path}")
+            raise FileNotFoundError(f"Sticker not found: {path}")
         image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
         if image is None or image.ndim != 3 or image.shape[2] != 4 or image.dtype != np.uint8:
-            raise ValueError(f"Gunakan PNG transparan 8-bit: {path}")
+            raise ValueError(f"Choose an 8-bit PNG with transparency: {path}")
         images[pose] = image
     return images
 
@@ -85,7 +85,7 @@ def main():
     camera = cv2.VideoCapture(0)
     try:
         if not camera.isOpened():
-            raise RuntimeError("Kamera tidak tersedia. Tutup aplikasi kamera lain.")
+            raise RuntimeError("Camera unavailable. Close other camera apps.")
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
         api = mp.solutions.hands
@@ -95,7 +95,7 @@ def main():
             while True:
                 ok, frame = camera.read()
                 if not ok:
-                    print("Gagal membaca webcam.")
+                    print("Could not read from the webcam.")
                     break
                 frame = cv2.flip(frame, 1)
                 result = hands.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
@@ -118,13 +118,13 @@ def main():
                 if active:
                     key_pose = active if active in stickers else poses[active]["sticker"]
                     overlay(frame, stickers[key_pose])
-                label = "Gunakan satu tangan" if len(found) > 1 else (pose or "-")
+                label = "Show one hand" if len(found) > 1 else (pose or "-")
                 lines = [f"FPS: {fps:.0f}   Hands: {len(found)}   Gesture: {label}",
-                         f"+/- Ukuran: {side}px   Q: keluar"]
+                         f"+/- Size: {side}px   Q: quit"]
                 if active:
                     lines.append(f"{active}  {trigger.end - now:.1f} s")
                 elif trigger.last and pose == trigger.last:
-                    lines.append("Lepaskan pose untuk mengulang")
+                    lines.append("Release the pose to try again")
                 for i, line in enumerate(lines):
                     for color, width in [((0, 0, 0), 4), ((255, 255, 255), 1)]:
                         cv2.putText(frame, line, (12, 26 + 26*i), cv2.FONT_HERSHEY_SIMPLEX,
