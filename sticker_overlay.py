@@ -7,6 +7,7 @@ import numpy as np
 
 from gesture_control import recognize_gesture
 import custom_gesture as custom
+import sticker_upload
 
 FOLDER = Path(__file__).resolve().parent / "assets" / "stickers"
 FILES = {"Open Palm": "wave.png", "Peace": "peace.png",
@@ -78,6 +79,7 @@ def main():
 
     images = load_stickers()
     poses = custom.load(FILES)
+    sticker_upload.add_images(images, poses, custom.DATABASE.parent / "stickers")
     trigger = Trigger(poses)
     size, cached_size = 160, None
     camera = cv2.VideoCapture(0)
@@ -114,7 +116,7 @@ def main():
                     stickers = {k: prepare(v, side) for k, v in images.items()}
                     cached_size = side
                 if active:
-                    key_pose = poses[active]["sticker"] if active in poses else active
+                    key_pose = active if active in stickers else poses[active]["sticker"]
                     overlay(frame, stickers[key_pose])
                 label = "Gunakan satu tangan" if len(found) > 1 else (pose or "-")
                 lines = [f"FPS: {fps:.0f}   Hands: {len(found)}   Gesture: {label}",

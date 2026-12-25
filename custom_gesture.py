@@ -6,6 +6,7 @@ import re
 import tempfile
 import time
 
+import sticker_upload
 import cv2
 import numpy as np
 
@@ -132,22 +133,33 @@ def record():
 
 def main():
     from sticker_overlay import FILES, main as run
-    choices = list(FILES)
+    folder = DATABASE.parent / "stickers"
     poses = load(FILES)
     while True:
-        print("\n1 Rekam pose   2 Daftar pose   3 Hapus pose   4 Kamera stiker   Q Keluar")
+        print("\n1 Rekam pose   2 Daftar pose   3 Hapus pose   4 Kamera stiker   5 Ganti stiker   Q Keluar")
         action = input("Pilih: ").strip().lower()
         if action == "q":
             return
         if action == "4":
             run()
             return
-        if action in ("2", "3"):
+        if action in ("2", "3", "5"):
             if not poses:
                 print("Belum ada pose kustom.")
                 continue
             for name, row in poses.items():
-                print(name, "->", FILES[row["sticker"]])
+                print(name, "->", row.get("label", FILES[row["sticker"]]))
+            if action == "5":
+                name = input("Nama pose yang ingin diganti stikernya: ").strip()
+                if name not in poses:
+                    print("Nama pose tidak ditemukan.")
+                    continue
+                row = poses[name]
+                selected = sticker_upload.choose(FILES, folder, row["sticker"])
+                if selected:
+                    poses[name] = dict(selected, samples=row["samples"])
+                    save(poses)
+                    print("Stiker diperbarui untuk", name)
             if action == "3":
                 name = input("Nama persis pose yang akan dihapus: ").strip()
                 if name in poses and input(f"Hapus {name}? [y/N] ").lower() == "y":
@@ -160,10 +172,8 @@ def main():
                     or name.lower() in {n.lower() for n in [*poses, *FILES]}):
                 print("Gunakan nama unik 1-24 huruf, angka, spasi, - atau _.")
                 continue
-            for i, key in enumerate(choices, 1):
-                print(i, FILES[key])
-            number = input("Nomor stiker: ").strip()
-            if number not in [str(i + 1) for i in range(len(choices))]:
+            selected = sticker_upload.choose(FILES, folder)
+            if not selected:
                 continue
             samples = record()
             if samples is None:
@@ -172,7 +182,7 @@ def main():
             if any(np.median(distance(row["samples"], center)) < LIMIT for row in poses.values()):
                 print("Terlalu mirip pose terdaftar. Pilih pose lain.")
                 continue
-            poses[name] = {"sticker": choices[int(number)-1], "samples": samples}
+            poses[name] = dict(selected, samples=samples)
             save(poses)
             print(f"{name} tersimpan di {DATABASE}")
 
