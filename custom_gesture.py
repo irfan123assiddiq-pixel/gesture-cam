@@ -38,8 +38,8 @@ def match(poses, vector):
     if vector is None or not poses:
         return None
     scores = sorted((np.sort(distance(row["samples"], vector))[:5].mean(), name)
-                    for name, row in poses.items())
-    if scores[0][0] > LIMIT:
+                    for name, row in poses.items() if "partner" not in row)
+    if not scores or scores[0][0] > LIMIT:
         return None
     if len(scores) > 1 and scores[1][0] - scores[0][0] < 0.025:
         return None
@@ -55,6 +55,10 @@ def load(builtins):
             raise ValueError
         for name, row in data.items():
             samples = np.asarray(row["samples"], dtype=float)
+            if "partner" in row:
+                partner = np.asarray(row["partner"], dtype=float)
+                if partner.shape != (COUNT, 25, 3) or not np.isfinite(partner).all():
+                    raise ValueError
             if (name in builtins or row["sticker"] not in builtins
                     or samples.shape != (COUNT, 25, 3) or not np.isfinite(samples).all()):
                 raise ValueError
@@ -157,6 +161,8 @@ def main():
                 row = poses[name]
                 selected = sticker_upload.choose(FILES, folder, row["sticker"])
                 if selected:
+                    if "partner" in row:
+                        selected["partner"] = row["partner"]
                     poses[name] = dict(selected, samples=row["samples"])
                     save(poses)
                     print("Stiker diperbarui untuk", name)

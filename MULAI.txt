@@ -1,0 +1,19 @@
+GestureCam untuk Windows 64-bit
+
+1. Ekstrak semua isi ZIP ke folder yang bisa ditulis, misalnya Documents.
+2. Pasang Python 3.11 64-bit dengan Tcl/Tk dan Python Launcher jika belum ada.
+   https://www.python.org/downloads/windows/
+3. Klik dua kali GestureCam.bat. Internet diperlukan untuk mengunduh dependensi
+   pada penggunaan pertama. Biarkan jendela terminal terbuka selama pemakaian.
+4. Klik Nyalakan kamera. Pilih stiker dan klik Sematkan, atau tunjukkan gestur.
+5. Untuk pintasan, klik kanan GestureCam.bat, pilih Show more options jika ada,
+   lalu Send to > Desktop (create shortcut). Jangan pindahkan file .bat sendiri.
+
+Opsional untuk Discord, Meet, dan Zoom
+Pasang OBS Studio dari https://obsproject.com/download lalu tutup OBS.
+Klik Aktifkan virtual cam di GestureCam. Pilih OBS Virtual Camera di aplikasi rapat.
+Kerangka tangan hanya terlihat di GestureCam. Matikan virtual cam setelah selesai.
+
+Data gestur dan pilihan aplikasi tersimpan di folder .gesture_cam milik pengguna
+Windows. Foto yang disimpan berada di folder photos di dalam folder aplikasi.
+Bagikan ZIP asli agar data pribadi dan lingkungan .venv tidak ikut terkirim.
