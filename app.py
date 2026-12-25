@@ -22,6 +22,7 @@ import sticker_upload as upload
 from pixel_ui import (BG, CARD, INK, MUTED, MINT, BUTTON, DARK, FONT, GOLD,
                     LILAC, PINK, logo, title, lettering, button, Inventory)
 from head_filter import HeadTracker
+from virtual_camera import VirtualCamera
 
 
 def label(parent, text, size=10, color=INK, bold=False):
@@ -118,8 +119,12 @@ class Studio:
         logo(head)
         self.toggle = button(head, "Nyalakan kamera", self.camera, True)
         self.toggle.pack(side="right")
+        self.output = None
+        self.virtual_btn = button(head, "Aktifkan virtual cam", self.toggle_output)
+        self.virtual_btn.config(state="disabled", padx=7)
+        self.virtual_btn.pack(side="right", padx=(0,8))
         self.power = label(head, "Kamera mati", 10, MUTED)
-        self.power.pack(side="right", padx=16)
+        self.power.pack(side="right", padx=7)
         body = tk.Frame(root, bg=BG)
         body.pack(fill="both", expand=True, padx=22, pady=(0, 18))
         right = tk.Frame(body, bg=CARD, width=310, highlightbackground="#594689", highlightthickness=3)
@@ -334,6 +339,23 @@ class Studio:
         self.trigger = Live(self.poses, self.tolerance)
         self.pin.config(text="Lepas" if self.pinned else "Sematkan")
 
+    def toggle_output(self):
+        if self.output is not None:
+            self.stop_output()
+        elif self.stream and self.current is not None and not self.recording:
+            h, w = self.current.shape[:2]
+            self.output = VirtualCamera(w, h)
+            self.virtual_btn.config(text="Batal virtual cam", bg=GOLD, fg=DARK)
+
+    def stop_output(self):
+        if self.output is not None:
+            self.output.close()
+            self.output = None
+        if self.current is not None:
+            self.power.config(text="Kamera aktif", fg=MINT)
+        self.virtual_btn.config(text="Aktifkan virtual cam", bg=BUTTON, fg=INK,
+                                state="normal" if self.current is not None and not self.recording else "disabled")
+
     def camera(self):
         if self.stream:
             self.stop()
@@ -349,6 +371,7 @@ class Studio:
             self.stream.stop.set()
             self.retiring, self.stream = self.stream, None
         self.current = None
+        self.stop_output()
         self.pinned = False
         self.last = 0
         self.photo.deadline = None
@@ -366,6 +389,7 @@ class Studio:
         if self.photo.photo is not None and not messagebox.askyesno(
                 "Tutup GestureCam", "Keluar tanpa menyimpan foto?"):
             return
+        self.stop_output()
         if self.stream:
             self.stream.stop.set()
             self.stream.thread.join(timeout=1)
@@ -540,6 +564,11 @@ class Studio:
         self.begin(name, choice)
 
     def begin(self, name, choice):
+        if self.output is not None:
+            if not messagebox.askokcancel("Rekam gestur", "Kamera virtual akan dimatikan selama perekaman. Aktifkan lagi secara manual setelah selesai."):
+                return
+            self.stop_output()
+        self.virtual_btn.config(state="disabled")
         self.coords = []
         if not self.stream:
             self.camera()
@@ -622,10 +651,6 @@ class Studio:
         positions = locations(found, face, raw.shape)
         vectors = [cg.features(hand.landmark, w/h) for hand in found]
         pose = None
-        if self.lines.get() and found:
-            import mediapipe as mp
-            for hand in found:
-                mp.solutions.drawing_utils.draw_landmarks(frame, hand, mp.solutions.hands.HAND_CONNECTIONS)
         if self.recording:
             note = self.collect(vectors, now, positions)
             if not self.recording:
@@ -657,11 +682,22 @@ class Studio:
             until, message = getattr(self, "notice", (0, ""))
             if now < until and not pose:
                 note = message
+        if self.output is not None:
+            # Photo thumbnails stay local. Filters are already composited here.
+            self.output.submit(raw if self.mode == "Foto" else frame)
+        self.virtual_btn.config(state="disabled" if self.recording else "normal")
+        if self.lines.get() and found:
+            import mediapipe as mp
+            for hand in found:
+                mp.solutions.drawing_utils.draw_landmarks(frame, hand, mp.solutions.hands.HAND_CONNECTIONS)
         self.note.config(text=note)
         fps = round(1 / max(0.001, now-self.last)) if self.last else 0
         self.last = now
         self.stats.config(text=f"{len(found)} tangan   /   {fps} FPS")
-        self.power.config(text="Kamera aktif", fg=MINT)
+        if self.output is not None and self.output.ready:
+            self.power.config(text="OBS LIVE", fg=GOLD)
+        else:
+            self.power.config(text="Kamera aktif", fg=MINT)
         c = self.view
         cw, ch = c.winfo_width(), c.winfo_height()
         c.config(cursor="")
@@ -674,6 +710,13 @@ class Studio:
 
     def tick(self):
         try:
+            if self.output is not None:
+                if self.output.error:
+                    error = self.output.error
+                    self.stop_output()
+                    messagebox.showerror("Kamera virtual", error)
+                elif self.output.ready:
+                    self.virtual_btn.config(text="Matikan virtual cam", bg=PINK, fg=DARK)
             if self.stream and self.stream.error:
                 raise RuntimeError(self.stream.error)
             if self.stream and self.root.grab_current() is None:
