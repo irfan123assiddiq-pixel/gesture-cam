@@ -1,0 +1,42 @@
+# Virtual Environment
+.venv/
+.venv-*/
+venv/
+venv-*/
+
+# Python Cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Environment Variables
+.env
+.env.*
+
+# User Gesture Data
+gestures.json
+
+# User Stickers
+assets/stickers/
+
+# IDE Configuration
+.vscode/
+.idea/
+
+# Build and Distribution
+build/
+dist/
+*.spec
+
+# Log Files
+*.log
+
+# Operating System
+.DS_Store
+Thumbs.db
+# User gesture database
+database/gestures.json
+database/gestures.json.tmp
+
+# User stickers
+assets/stickers/
