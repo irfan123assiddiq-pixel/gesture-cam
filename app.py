@@ -1,5 +1,7 @@
 """GestureCam desktop. Run alongside the existing GestureCam modules."""
 import hashlib
+import json
+from live_filters import Live, LEVELS, locations, palm_x
 import os
 import re
 import threading
@@ -19,7 +21,7 @@ import sticker_upload as upload
 
 from pixel_ui import (BG, CARD, INK, MUTED, MINT, BUTTON, DARK, FONT, GOLD,
                     LILAC, PINK, logo, title, lettering, button, Inventory)
-from head_filter import HeadTracker, Crown
+from head_filter import HeadTracker
 
 
 def label(parent, text, size=10, color=INK, bold=False):
@@ -52,11 +54,12 @@ class Stream:
                 raise RuntimeError("Kamera tidak tersedia. Periksa izin kamera atau tutup aplikasi lain.")
             camera.set(3, 640)
             camera.set(4, 480)
+            camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             tracker = HeadTracker()
             with mp.solutions.face_detection.FaceDetection(
-                    model_selection=0, min_detection_confidence=0.55) as detector, mp.solutions.hands.Hands(max_num_hands=2, model_complexity=0,
-                                          min_detection_confidence=0.7,
-                                          min_tracking_confidence=0.7) as hands:
+                    model_selection=0, min_detection_confidence=0.48) as detector, mp.solutions.hands.Hands(max_num_hands=2, model_complexity=0,
+                                          min_detection_confidence=0.48,
+                                          min_tracking_confidence=0.5) as hands:
                 while not self.stop.is_set():
                     ok, frame = camera.read()
                     if not ok:
@@ -79,12 +82,20 @@ class Stream:
 class Studio:
     def __init__(self, root):
         self.root = root
-        root.title("GestureCam  /  Pixel Edition")
+        root.title("GestureCam")
         root.configure(bg=BG)
         root.geometry(f"{min(1100, root.winfo_screenwidth()-32)}x{min(670, root.winfo_screenheight()-95)}")
         root.minsize(910, 600)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.poses = cg.load(so.FILES)
+        self.preference = cg.DATABASE.parent / "tolerance.txt"
+        self.tolerance = 80
+        self.pending = None
+        if self.preference.is_file():
+            saved = self.preference.read_text(encoding="utf-8").strip()
+            self.tolerance = LEVELS.get(saved, 80)
+            if saved.isdecimal() and len(saved) <= 3:
+                self.tolerance = min(100, int(saved))
         self.hidden_path = cg.DATABASE.parent / "disabled_filters.txt"
         self.hidden = set()
         if self.hidden_path.exists():
@@ -96,7 +107,10 @@ class Studio:
         self.lines = tk.BooleanVar(value=False)
         self.size = tk.IntVar(value=75)
         self.gap = tk.IntVar(value=20)
-        self.crown = Crown()
+        self.overrides_path = cg.DATABASE.parent / "basic_images.json"
+        self.overrides = {}
+        if self.overrides_path.exists():
+            self.overrides = json.loads(self.overrides_path.read_text(encoding="utf-8"))
         self.pinned = False
         self.sky = Image.open(Path(__file__).with_name("pixel_sky.png")).convert("RGB")
         head = tk.Frame(root, bg=BG)
@@ -127,6 +141,7 @@ class Studio:
                        font=(FONT, 10), highlightthickness=0).pack(side="right", padx=10)
         self.tools = tk.Frame(left, bg=BG)
         self.tools.pack(side="bottom", fill="x", pady=(10, 0))
+        self.levels = tk.Frame(left, bg=BG)
         self.note = label(left, "", 10, MINT, True)
         self.note.pack(side="bottom", pady=(10, 0))
         self.view = tk.Canvas(left, bg=DARK, highlightthickness=4, highlightbackground="#795bc2",
@@ -134,7 +149,12 @@ class Studio:
         self.view.pack(fill="both", expand=True)
         self.view.bind("<Configure>", lambda e: self.placeholder() if self.current is None else None)
         title(right, "INVENTORI")
-        button(right, "+ REKAM GESTUR", self.register, True).pack(fill="x", padx=14, pady=10)
+        recording_bar = tk.Frame(right, bg=CARD)
+        recording_bar.pack(fill="x", padx=12, pady=9)
+        button(recording_bar, "+ Rekam gestur", self.register, True).pack(side="left", expand=True, fill="x")
+        self.redo = button(recording_bar, "Rekam ulang", self.rerecord)
+        self.redo.config(padx=4)
+        self.redo.pack(side="right", padx=(4,0))
         self.restore = button(right, "Pulihkan bawaan", self.restore_defaults)
         self.restore.pack(side="bottom", fill="x", padx=14, pady=(0, 10))
         self.actions = tk.Frame(right, bg=CARD)
@@ -168,8 +188,12 @@ class Studio:
 
     def reload(self, selected=None):
         self.images = so.load_stickers()
+        self.originals = dict(self.images)
+        for name, row in self.poses.items():
+            self.images[name] = self.originals[row["sticker"]]
+        upload.add_images(self.images, self.overrides, cg.DATABASE.parent / "stickers")
         upload.add_images(self.images, self.poses, cg.DATABASE.parent / "stickers")
-        self.trigger = so.Trigger(self.poses)
+        self.trigger = Live(self.poses, self.tolerance)
         names = list(self.poses) + [n for n in so.FILES if n not in self.hidden]
         icons = [picture(self.images[self.image_key(n)], 32, 32) for n in names]
         self.list.set_items(names, icons, names.index(selected) if selected in names else 0)
@@ -189,6 +213,7 @@ class Studio:
         name = self.chosen()
         self.restore.config(text=f"Pulihkan bawaan ({len(self.hidden)})",
                             state="normal" if self.hidden and not self.recording else "disabled")
+        self.redo.config(state="normal" if name in self.poses and not self.recording else "disabled")
         self.delete.config(state="normal" if name and not self.recording else "disabled")
         if self.mode == "Stiker" and hasattr(self, "pin") and self.pin.winfo_exists():
             self.pin.config(state="normal" if name else "disabled",
@@ -203,12 +228,14 @@ class Studio:
         img = picture(self.images[self.image_key(name)], 72, 72)
         self.thumb.config(image=img)
         self.thumb.image = img
-        desc = "Bawaan" if not row else "Kustom"
+        desc = "Bawaan" if not row else ("2 tangan" if "partner" in row else "Kustom")
         filename = so.FILES[self.image_key(name)] if name not in self.poses else (
-            row.get("label", so.FILES[row["sticker"]]) if not row.get("png") or name in self.images
+            row.get("label", so.FILES[row["sticker"]]) if not row.get("png") or self.images[name] is not self.originals[row["sticker"]]
             else "PNG hilang, memakai bawaan")
+        if name in self.overrides:
+            filename = self.overrides[name]["label"]
         self.detail.config(text=f"{desc}  /  {filename[:30]}")
-        self.edit.config(state="normal" if row and not self.recording else "disabled")
+        self.edit.config(state="normal" if not self.recording else "disabled")
 
     def placeholder(self):
         c = self.view
@@ -232,6 +259,22 @@ class Studio:
         c.tag_bind("play","<Enter>",lambda e:c.config(cursor="hand2"))
         c.tag_bind("play","<Leave>",lambda e:c.config(cursor=""))
 
+    def set_tolerance(self, value):
+        self.tolerance = int(float(value))
+        self.trigger.set_level(self.tolerance)
+        self.percent.config(text=f"{self.tolerance}%")
+        if self.pending is not None:
+            self.root.after_cancel(self.pending)
+        self.pending = self.root.after(220, self.save_level)
+
+    def save_level(self):
+        self.pending = None
+        try:
+            self.preference.parent.mkdir(exist_ok=True, parents=True)
+            self.preference.write_text(str(self.tolerance), encoding="utf-8")
+        except OSError:
+            messagebox.showwarning("Toleransi", "Pengaturan hanya berlaku untuk sesi ini.")
+
     def change(self, mode):
         if self.recording:
             return
@@ -239,13 +282,28 @@ class Studio:
             self.photo.pose = None
             self.photo.deadline = None
         self.mode = mode
-        self.trigger = so.Trigger(self.poses)
-        self.icons = {k: picture(self.images[k], 62, 62) for k in so.FILES}
+        self.trigger = Live(self.poses, self.tolerance)
+        self.icons = {k: picture(self.originals[k], 62, 62) for k in so.FILES}
         for k, b in self.tabs.items():
             b.config(bg=MINT if k == mode else BUTTON, fg=DARK if k == mode else INK)
-        for w in self.tools.winfo_children():
+        for w in self.tools.winfo_children() + self.levels.winfo_children():
             w.destroy()
+        self.levels.pack_forget()
         if mode == "Stiker":
+            self.levels.pack(side="bottom", before=self.note, fill="x", pady=(6, 0))
+            label(self.levels, "Toleransi", 10, INK, True).pack(side="left")
+            self.percent = label(self.levels, f"{self.tolerance}%", 11, MINT, True)
+            self.percent.config(width=5)
+            self.percent.pack(side="left", padx=(2,10))
+            label(self.levels, "Ketat", 10, MUTED).pack(side="left")
+            label(self.levels, "Longgar", 10, MUTED).pack(side="right")
+            self.slider = tk.Scale(self.levels, from_=0, to=100, orient="horizontal",
+                                   showvalue=False, resolution=1, bg=LILAC, troughcolor=BUTTON,
+                                   activebackground=MINT, highlightthickness=0, bd=0,
+                                   sliderlength=20, width=13)
+            self.slider.set(self.tolerance)
+            self.slider.config(command=self.set_tolerance)
+            self.slider.pack(side="left", fill="x", expand=True, padx=9)
             for caption, var, low, high in [("Ukuran",self.size,30,150),("Jarak",self.gap,0,50)]:
                 label(self.tools, caption, 10, MUTED).pack(side="left")
                 tk.Scale(self.tools, from_=low, to=high, resolution=5, orient="horizontal",
@@ -273,7 +331,7 @@ class Studio:
             return
         self.pinned = not self.pinned
         self.notice = (0, "")
-        self.trigger = so.Trigger(self.poses)
+        self.trigger = Live(self.poses, self.tolerance)
         self.pin.config(text="Lepas" if self.pinned else "Sematkan")
 
     def camera(self):
@@ -311,6 +369,9 @@ class Studio:
         if self.stream:
             self.stream.stop.set()
             self.stream.thread.join(timeout=1)
+        if self.pending is not None:
+            self.root.after_cancel(self.pending)
+            self.save_level()
         self.root.after_cancel(self.timer)
         self.root.destroy()
 
@@ -334,7 +395,7 @@ class Studio:
         gc.PHOTO_DIR.mkdir(exist_ok=True)
         os.startfile(str(gc.PHOTO_DIR))
 
-    def choose(self, fallback):
+    def choose(self, fallback, basic=False):
         dialog = tk.Toplevel(self.root)
         dialog.title("Pilih stiker")
         dialog.configure(bg=CARD)
@@ -348,7 +409,7 @@ class Studio:
 
         def browse():
             path = filedialog.askopenfilename(parent=dialog, title="Pilih gambar",
-                                              filetypes=[("PNG", "*.png")])
+                                              filetypes=upload.FORMATS)
             if not path:
                 return
             try:
@@ -370,11 +431,13 @@ class Studio:
         label(dialog, "Pilih stiker untuk gestur", 14, INK, True).pack(pady=16)
         row = tk.Frame(dialog, bg=CARD)
         row.pack(padx=12)
-        for key in so.FILES:
+        if basic:
+            button(row, "Kembalikan gambar asli", lambda: pick(fallback)).pack()
+        for key in ([] if basic else so.FILES):
             b = button(row, "", lambda k=key: pick(k))
             b.config(image=self.icons[key])
             b.pack(side="left", padx=4)
-        button(dialog, "Pilih PNG dari komputer", browse, True).pack(fill="x", padx=16, pady=16)
+        button(dialog, "Pilih gambar dari komputer", browse, True).pack(fill="x", padx=16, pady=16)
         dialog.grab_set()
         dialog.wait_window()
         return result
@@ -395,7 +458,31 @@ class Studio:
             row = self.poses[name]
             choice = self.choose(row["sticker"])
             if choice:
+                if "positions" in row:
+                    choice["positions"] = row["positions"]
+                if "partner" in row:
+                    choice["partner"] = row["partner"]
                 self.commit({**self.poses, name: dict(choice, samples=row["samples"])}, name)
+        elif name in so.FILES:
+            choice = self.choose(name, basic=True)
+            if not choice:
+                return
+            data = dict(self.overrides)
+            if "png" in choice:
+                data[name] = choice
+            else:
+                data.pop(name, None)
+            try:
+                self.overrides_path.parent.mkdir(parents=True, exist_ok=True)
+                temp = self.overrides_path.with_suffix(".tmp")
+                temp.write_text(json.dumps(data), encoding="utf-8")
+                temp.replace(self.overrides_path)
+            except OSError as exc:
+                messagebox.showerror("Gagal menyimpan", str(exc))
+                return
+            self.overrides = data
+            self.reload(name)
+            self.change(self.mode)
 
     def set_hidden(self, hidden):
         try:
@@ -442,12 +529,26 @@ class Studio:
         choice = self.choose("Open Palm")
         if not choice:
             return
+        self.begin(name, choice)
+
+    def rerecord(self):
+        name = self.chosen()
+        if self.recording or name not in self.poses:
+            return
+        choice = {k:v for k,v in self.poses[name].items()
+                  if k not in ("samples", "partner", "positions")}
+        self.begin(name, choice)
+
+    def begin(self, name, choice):
+        self.coords = []
         if not self.stream:
             self.camera()
         if not self.stream:
             return
+        self.pinned = False
         self.change("Stiker")
         self.notice = (0, "")
+        self.levels.pack_forget()
         self.recording = (name, choice)
         self.samples = []
         self.start = None
@@ -456,86 +557,110 @@ class Studio:
             w.destroy()
         label(self.tools, "Rekam  /  " + name, 11, INK, True).pack(side="left")
         button(self.tools, "Batal", self.cancel).pack(side="right")
-        self.note.config(text="Tunjukkan satu tangan.")
+        self.note.config(text="Tunjukkan satu atau dua tangan.")
 
     def cancel(self):
         self.recording = None
         self.selected()
         self.change(self.mode)
 
-    def collect(self, vector, now):
-        if vector is None:
-            self.start = None
+    def collect(self, vectors, now, positions):
+        if positions is None and vectors:
             self.samples.clear()
-            return "Tunjukkan satu tangan lebih dekat ke kamera."
-        if self.start is None:
+            self.coords.clear()
+            self.start = None
+            return "Pastikan wajah terlihat saat merekam pose."
+        if not vectors or any(v is None for v in vectors):
+            if now - getattr(self, "last_good", -1) > 0.35:
+                self.start = None
+                self.samples.clear()
+            return "Tunjukkan satu atau dua tangan dengan jelas."
+        self.last_good = now
+        if self.start is None or len(vectors) != self.hand_count:
+            self.coords.clear()
+            self.hand_count = len(vectors)
             self.start = now
-        if now - self.start < 2:
-            return f"Siapkan pose dalam {2 - now + self.start:.1f} detik"
-        if self.samples and cg.distance(self.samples[0], vector)[0] > cg.LIMIT:
+            self.samples.clear()
+        if now - self.start < 0.65:
+            return f"{len(vectors)} tangan  /  Siapkan pose..."
+        moved = self.coords and np.linalg.norm(positions-self.coords[0], axis=1).max() > 0.36
+        if moved or self.samples and any(cg.distance(a,b)[0] > 0.29
+                                for a,b in zip(self.samples[0], vectors)):
             self.samples.clear()
             self.start = None
-            return "Pose berubah. Ulangi dengan tangan stabil."
-        if not self.samples or now - self.sample_time >= 0.055:
-            self.samples.append(vector)
+            return "Pose berubah. Tahan tangan agar stabil."
+        if not self.samples or now - self.sample_time >= 0.033:
+            self.coords.append(positions)
+            self.samples.append(vectors)
             self.sample_time = now
         if len(self.samples) < cg.COUNT:
-            return f"Tahan pose  /  {len(self.samples)} dari {cg.COUNT} sampel"
+            return f"{len(vectors)} tangan  /  {len(self.samples)} dari {cg.COUNT} sampel"
         name, choice = self.recording
         self.cancel()
         center = np.median(self.samples, axis=0)
+        anchor = np.median(self.coords, axis=0)
+        choice["positions"] = anchor.round(5).tolist()
         for other, row in self.poses.items():
-            if np.median(cg.distance(row["samples"], center)) < cg.LIMIT:
+            if other == name or "positions" not in row or ("partner" in row) != (self.hand_count == 2):
+                continue
+            if np.linalg.norm(anchor-np.asarray(row["positions"]), axis=1).max() > 0.16:
+                continue
+            if all(np.median(cg.distance(row[k], v)) < cg.LIMIT
+                   for k,v in zip(("samples", "partner"), center)):
                 return f"Terlalu mirip {other}. Coba pose lain."
-        choice["samples"] = np.round(self.samples, 5).tolist()
+        for i, key in enumerate(("samples","partner")[:self.hand_count]):
+            choice[key] = np.round([sample[i] for sample in self.samples], 5).tolist()
         if self.commit({**self.poses, name: choice}, name):
-            return f"{name} tersimpan. Lepaskan tangan lalu coba pose tadi."
+            return f"{name} tersimpan."
         return "Gestur gagal disimpan."
 
     def render(self, now, raw, found, face=None):
         self.current = raw
         frame = raw.copy()
         h, w = frame.shape[:2]
-        points = found[0].landmark if len(found) == 1 else None
-        vector = cg.features(points, w/h) if points else None
-        pose = gc.recognize_gesture(points) if points else None
+        found = sorted(found, key=palm_x)[:2]
+        positions = locations(found, face, raw.shape)
+        vectors = [cg.features(hand.landmark, w/h) for hand in found]
+        pose = None
         if self.lines.get() and found:
             import mediapipe as mp
             for hand in found:
                 mp.solutions.drawing_utils.draw_landmarks(frame, hand, mp.solutions.hands.HAND_CONNECTIONS)
         if self.recording:
-            note = self.collect(vector, now)
+            note = self.collect(vectors, now, positions)
             if not self.recording:
                 self.notice = (now + 3, note)
         elif self.mode == "Foto":
+            # Only one camera command per frame. Cancellation takes priority.
+            commands = [gc.recognize_gesture(hand.landmark) for hand in found]
+            order = ("Fist",) if self.photo.deadline else (
+                ("Thumbs Up",) if self.photo.photo is not None else ("Peace", "Open Palm"))
+            pose = next((cmd for cmd in order if cmd in commands), None)
             self.photo.update(pose, now, raw)
             note = self.photo.status(now)
             if self.photo.photo is not None:
                 frame[-h//3:, -w//3:] = cv2.resize(self.photo.photo, (w-w*2//3, h-h*2//3))
         else:
-            pose = cg.match(self.poses, vector) or pose
-            if pose in self.hidden:
-                pose = None
-            active = self.chosen() if self.pinned else self.trigger.update(pose, now)
-            note = "Tahan pose 0,4 detik atau sematkan filter." if len(found)<2 else "Gunakan satu tangan."
+            pose = (self.chosen() if self.pinned else
+                    self.trigger.update(found, vectors, now, self.hidden, positions))
+            note = "Tunjukkan satu pose dengan satu atau dua tangan."
             if not self.list.names:
                 note = "Rekam gestur atau pulihkan filter bawaan."
             elif face is None:
-                note = "Wajah belum terdeteksi. Hadapkan wajah ke kamera."
-            if active:
-                warning = self.crown.paint(frame, self.images[self.image_key(active)],
-                                           face, self.size.get(), self.gap.get())
-                duration = "Disematkan" if self.pinned else f"{self.trigger.end-now:.1f} detik"
-                note = warning or f"{active}   /   {duration}"
-            elif face and pose and pose == self.trigger.last:
-                note = "Lepaskan pose untuk mengulang."
+                note = "Hadapkan wajah ke kamera."
+            elif pose:
+                warning = self.trigger.crown.paint(frame, self.images[self.image_key(pose)],
+                                                   face, self.size.get(), self.gap.get())
+                note = warning or (("Disematkan  /  " if self.pinned else "") + pose)
+            elif len(found)==2:
+                note = "Belum cocok. Rekam kedua tangan sebagai satu pose."
             until, message = getattr(self, "notice", (0, ""))
-            if now < until:
+            if now < until and not pose:
                 note = message
         self.note.config(text=note)
         fps = round(1 / max(0.001, now-self.last)) if self.last else 0
         self.last = now
-        self.stats.config(text=f"{pose or '–'}   /   {len(found)} tangan   /   {fps} FPS")
+        self.stats.config(text=f"{len(found)} tangan   /   {fps} FPS")
         self.power.config(text="Kamera aktif", fg=MINT)
         c = self.view
         cw, ch = c.winfo_width(), c.winfo_height()
