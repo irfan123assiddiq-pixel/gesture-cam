@@ -6,7 +6,7 @@ from core.feature_extractor import FeatureExtractor
 from core.gesture_classifier import GestureClassifier
 from core.gesture_smoother import GestureSmoother
 
-from holistic_test import draw_landmarks
+from .holistic_test import draw_landmarks
 
 
 # ==========================================

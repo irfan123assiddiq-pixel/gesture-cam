@@ -134,6 +134,22 @@ py -3.11 -m venv .venv
 | [virtual_camera.py](virtual_camera.py) | OBS output through pyvirtualcam |
 | [requirements.txt](requirements.txt) | MediaPipe, OpenCV, NumPy, Pillow and pyvirtualcam |
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release history and updates.
+
+## License
+
+The GestureCam source code is licensed under the [MIT License](LICENSE).
+
+Third-party stickers, images, and dependencies remain subject to their respective licenses.
+
+## Author
+
+Developed by [Irfan Assiddiq](https://github.com/irfan123assiddiq-pixel).
+
+If you enjoy GestureCam, consider giving this repository a star!
+
 ## Roadmap
 
 - Camera and resolution selection

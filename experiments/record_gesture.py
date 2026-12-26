@@ -6,8 +6,7 @@ from core.gesture_recorder import GestureRecorder
 
 from database.gesture_storage import GestureStorage
 
-from holistic_test import draw_landmarks
-
+from .holistic_test import draw_landmarks
 
 # ==========================================
 # KONFIGURASI WARNA

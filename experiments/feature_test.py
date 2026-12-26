@@ -4,7 +4,7 @@ import time
 import json
 
 from core.feature_extractor import FeatureExtractor
-from holistic_test import draw_landmarks
+from .holistic_test import draw_landmarks
 
 
 # ==========================================

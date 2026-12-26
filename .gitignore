@@ -1,42 +1,45 @@
-# Virtual Environment
+# Virtual environments
 .venv/
 .venv-*/
 venv/
 venv-*/
 
-# Python Cache
+# Python cache
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+.pytest_cache/
 
-# Environment Variables
+# Environment variables
 .env
 .env.*
 
-# User Gesture Data
+# Personal data
+photos/
+.gesture_cam/
 gestures.json
+custom_gestures.json
 
-# User Stickers
-assets/stickers/
+# Custom stickers
+assets/stickers/*
+!assets/stickers/fire.png
+!assets/stickers/heart.png
+!assets/stickers/peace.png
+!assets/stickers/wave.png
 
-# IDE Configuration
+# Build and distribution
+build/
+dist/
+*.exe
+*.spec
+
+# Temporary files
+*.tmp
+*.log
+
+# IDE configuration
 .vscode/
 .idea/
 
-# Build and Distribution
-build/
-dist/
-*.spec
-
-# Log Files
-*.log
-
-# Operating System
+# Operating system
 .DS_Store
 Thumbs.db
-# User gesture database
-database/gestures.json
-database/gestures.json.tmp
-
-# User stickers
-assets/stickers/
