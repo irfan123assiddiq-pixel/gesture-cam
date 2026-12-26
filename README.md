@@ -6,35 +6,24 @@
 
 Turn a hand pose into a sticker that follows your head. GestureCam is a Windows webcam app with a pixel art interface, custom gestures and optional video output through OBS Virtual Camera.
 
+**[Download GestureCam for Windows x64](https://github.com/irfan123assiddiq-pixel/gesture-cam/releases/latest)** · [Installation](#install-on-windows) · [Run from source](#run-from-source)
+
 Record **one or two hands as a single pose**. For example, hold both palms beside your head for one reaction, then move them under your chin for another. GestureCam uses hand shape and position relative to your face to choose one sticker at a time.
 
 ![GestureCam with the filter inventory, tolerance slider and virtual camera controls](docs/gesturecam.jpg)
 
-[Setup](#setup) · [Custom gestures](#custom-gestures) · [Video calls](#video-calls) · [Troubleshooting](#troubleshooting)
+[Custom gestures](#custom-gestures) · [Video calls](#video-calls) · [Photos](#photos) · [Local data](#local-data) · [Troubleshooting](#troubleshooting)
 
-## Setup
+## Install on Windows
 
-Use a webcam and 64-bit Windows with [Python 3.11](https://www.python.org/downloads/windows/). Include Tcl/Tk and the Python Launcher during Python installation. OBS Studio is optional unless you want to send video to a meeting app.
+You need **64-bit Windows**, a webcam and **500 MB of free space** for installation and first launch. The installer includes Python. Install [OBS Studio](https://obsproject.com/download) separately only if you want to use [virtual camera output](#video-calls).
 
-### Double-click to start
+1. Open the [latest release](https://github.com/irfan123assiddiq-pixel/gesture-cam/releases/latest). Under **Assets**, download **GestureCam-Setup.exe**. The source code archives are for developers.
+2. Close any running copy of GestureCam, run the installer and follow the prompts.
+3. Open **GestureCam** from the desktop or Start menu. The first launch may take a moment while the app extracts its files.
+4. Click **Start camera** and select **Filter**. Leave space above your head, show an open palm and move your head to see the sticker follow you.
 
-1. [Download the ZIP](https://github.com/irfan123assiddiq-pixel/gesture-cam/archive/refs/heads/main.zip) and extract the entire folder to a writable location, such as Documents.
-2. Open **GestureCam.bat**. The launcher creates a local Python environment and downloads dependencies on first use. Keep the terminal open while using the app.
-3. Click **Start camera**, select **Filter** and leave room above your head. Show an open palm and move your head to see the sticker follow you.
-
-To launch from the desktop, make a shortcut to **GestureCam.bat**. In the shortcut properties, choose **Change Icon** and select [branding/gesturecam.ico](branding/gesturecam.ico). Keep the shortcut target and the branding folder in place.
-
-### PowerShell setup
-
-For a fresh checkout with Git installed, run these commands.
-
-```powershell
-git clone https://github.com/irfan123assiddiq-pixel/gesture-cam.git
-cd gesture-cam
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py
-```
+The [v1.0.0 installer](https://github.com/irfan123assiddiq-pixel/gesture-cam/releases/tag/v1.0.0) is unsigned, so Windows may show an **Unknown publisher** warning. Check the download source before running it.
 
 ## Default filters
 
@@ -84,7 +73,20 @@ Click **Retake** to discard the pending photo or **Open folder** to view saved p
 
 ## Local data
 
-GestureCam processes camera frames locally. Pose samples, imported stickers and preferences are stored in `%USERPROFILE%\.gesture_cam`. Saved photos go into `photos` inside the application directory. Share a clean repository ZIP to keep personal photos and local environments private.
+GestureCam processes camera frames locally. Paste a path into the File Explorer address bar to open it.
+
+| Contents | Location |
+| --- | --- |
+| Installed application | `%LOCALAPPDATA%\Programs\GestureCam` |
+| Custom poses, imported stickers and preferences | `%USERPROFILE%\.gesture_cam` |
+| Photos saved by the Windows app | `%USERPROFILE%\.gesture_cam\photos` |
+| Photos saved when running from source | `photos` in the project folder |
+
+## Uninstall
+
+Close GestureCam, open **Windows Settings → Apps → Installed apps**, find **GestureCam** and select **Uninstall**.
+
+The v1.0.0 uninstaller removes the app and its shortcuts. It leaves your photos, gestures, stickers and preferences in `%USERPROFILE%\.gesture_cam`. To remove those too, back up anything you want to keep before deleting that folder. Photos saved from source remain in the project folder.
 
 ## Troubleshooting
 
@@ -96,6 +98,29 @@ GestureCam processes camera frames locally. Pose samples, imported stickers and 
 | Similar gestures get mixed up | Re-record with your face visible, then move the tolerance slider toward Strict. |
 | Video call shows no sticker | Select **Filter** in GestureCam and **OBS Virtual Camera** in your meeting app. |
 | Virtual camera missing | Close OBS, restart the meeting app and see the [OBS troubleshooting guide](https://obsproject.com/kb/virtual-camera-troubleshooting). |
+
+## Run from source
+
+For development, install [Python 3.11](https://www.python.org/downloads/windows/). Include Tcl/Tk and the Python Launcher during Python installation.
+
+### Double-click to start
+
+1. [Download the ZIP](https://github.com/irfan123assiddiq-pixel/gesture-cam/archive/refs/heads/main.zip) and extract the entire folder to a writable location, such as Documents.
+2. Open **GestureCam.bat**. The launcher creates a local Python environment and downloads dependencies on first use. Keep the terminal open while using the app.
+
+To launch from the desktop, make a shortcut to **GestureCam.bat**. In the shortcut properties, choose **Change Icon** and select [branding/gesturecam.ico](branding/gesturecam.ico). Keep the shortcut target and the branding folder in place.
+
+### PowerShell setup
+
+For a fresh checkout with Git installed, run these commands.
+
+```powershell
+git clone https://github.com/irfan123assiddiq-pixel/gesture-cam.git
+cd gesture-cam
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
 
 ## Project files
 
@@ -113,6 +138,5 @@ GestureCam processes camera frames locally. Pose samples, imported stickers and 
 
 - Camera and resolution selection
 - Animated stickers
-- A standalone Windows installer
 
-[Report a problem](https://github.com/irfan123assiddiq-pixel/gesture-cam/issues) with your Windows and Python versions, steps to reproduce it and the error message. Remove personal details from screenshots before sharing.
+[Report a problem](https://github.com/irfan123assiddiq-pixel/gesture-cam/issues) with your Windows version, GestureCam release or commit, installation method, steps to reproduce it and the error message. Remove personal details from screenshots before sharing.
